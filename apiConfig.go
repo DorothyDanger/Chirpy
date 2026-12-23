@@ -8,15 +8,17 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DorothyDanger/Chirpy/internal/auth"
 	"github.com/DorothyDanger/Chirpy/internal/database"
 	"github.com/google/uuid"
 )
 
 type User struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Email     string    `json:"email"`
+	ID             uuid.UUID `json:"id"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	Email          string    `json:"email"`
+	HashedPassword string    `json:"hashed_password"`
 }
 
 type Chirp struct {
@@ -63,7 +65,7 @@ func (cfg *apiConfig) HandlerValidate(w http.ResponseWriter, req *http.Request) 
 	// Otherwise JSON {"valid": true} and code 200
 
 	type parameters struct {
-		Body string `json: "body"`
+		Body string `json:"body"`
 	}
 
 	decoder := json.NewDecoder(req.Body)
@@ -98,7 +100,8 @@ func (cfg *apiConfig) HandlerValidate(w http.ResponseWriter, req *http.Request) 
 
 func (cfg *apiConfig) HandlerCreateUser(w http.ResponseWriter, req *http.Request) {
 	type parameters struct {
-		Email string `json: "email"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 
 	decoder := json.NewDecoder(req.Body)
@@ -108,24 +111,35 @@ func (cfg *apiConfig) HandlerCreateUser(w http.ResponseWriter, req *http.Request
 		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
 		return
 	}
+	hashedPassword, err := auth.HashPassword(params.Password)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error hashing password: %s", err))
+		return
+	}
+	userParams := database.CreateUserParams{
+		Email:          params.Email,
+		HashedPassword: hashedPassword,
+	}
 	var finalUser User
-	user, err := cfg.db.CreateUser(req.Context(), params.Email)
+	user, err := cfg.db.CreateUser(req.Context(), userParams)
 	if err != nil {
 		RespondWithError(w, 500, fmt.Sprintf("Error creating user: %s", err))
 		return
 	}
+
 	finalUser = User{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
+		ID:             user.ID,
+		CreatedAt:      user.CreatedAt,
+		UpdatedAt:      user.UpdatedAt,
+		Email:          user.Email,
+		HashedPassword: hashedPassword,
 	}
 	RespondWithJSON(w, 201, finalUser)
 }
 
 func (cfg *apiConfig) HandlerCreateChirp(w http.ResponseWriter, req *http.Request) {
 	type parameters struct {
-		Body string    `json: "body"`
+		Body string    `json:"body"`
 		ID   uuid.UUID `json:"user_id"`
 	}
 
@@ -216,4 +230,63 @@ func (cfg *apiConfig) HandlerGetChirp(w http.ResponseWriter, req *http.Request) 
 	}
 
 	RespondWithJSON(w, 200, finalChirp)
+}
+
+// Allow user to login.
+// Endpoint will be used to give the user a token to make authenticated requests
+func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
+	/*
+		Accepts json body in the form
+		{
+			"password": "xasxa",
+			"email": "dasdasda"
+		}
+	*/
+	type parameters struct {
+		Password string `json:"password"`
+		Email    string `json:"email"`
+	}
+
+	type userNoPassword struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Email     string    `json:"email"`
+	}
+
+	//Fetch user from email and compare passwords.
+	// 401 unauth if comparison fails
+	// 200 OK if comparison succeeds and a cody of the user without the password
+
+	decoder := json.NewDecoder(req.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
+		return
+	}
+
+	var userData userNoPassword
+	user, err := cfg.db.FetchUserByEmail(req.Context(), params.Email)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("User %s not found: %s", params.Email, err))
+		return
+	}
+	userData = userNoPassword{
+		ID:        user.ID,
+		CreatedAt: user.CreatedAt,
+		UpdatedAt: user.UpdatedAt,
+		Email:     user.Email,
+	}
+
+	ok, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error comparing passwords: %s", err))
+		return
+	}
+	if !ok {
+		RespondWithError(w, 401, fmt.Sprint("Unauthorized"))
+		return
+	}
+	RespondWithJSON(w, 200, userData)
 }

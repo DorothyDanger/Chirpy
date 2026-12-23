@@ -42,5 +42,7 @@ func main() {
 	//serveMux.HandleFunc("POST /admin/reset", apiCfg.HandlerDeleteAllUsers)
 	serveMux.HandleFunc("GET /api/chirps", apiCfg.HandlerGetAllChirps)
 	serveMux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.HandlerGetChirp)
+	serveMux.HandleFunc("POST /api/login", apiCfg.HandlerLogin)
+
 	log.Fatal(serverStruct.ListenAndServe())
 }

@@ -328,3 +328,62 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 	}
 	RespondWithJSON(w, 200, userData)
 }
+
+func (cfg *apiConfig) HandlerRefresh(w http.ResponseWriter, req *http.Request) {
+	// Creates and responds with a new access token for the user if their refresh token exists in the database
+	type response struct {
+		Token string `json:"token"`
+	}
+
+	// Get refresh token from header
+	bearerToken, err := auth.GetBearerToken(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	// Get UserID from database if refresh token exists, otherwise 401 error
+	userData, err := cfg.db.GetUserFromRefreshToken(req.Context(), bearerToken)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	// This could have probably be done in SQL
+	if userData.ExpiresAt.Compare(time.Now()) == -1 {
+		RespondWithError(w, 401, fmt.Sprintf("Refresh token expired"))
+		return
+	}
+	// This could have probably be done in SQL
+	if userData.RevokedAt.Valid {
+		RespondWithError(w, 401, fmt.Sprintf("Refresh token expired"))
+		return
+	}
+
+	// Generate new JWT with 1 hour
+	jwt, err := auth.MakeJWT(userData.UserID, cfg.secretToken, time.Duration(3600)*time.Second)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Unable to make JWT: %s", err))
+		return
+	}
+	// respond with 200 and jwt in body
+	RespondWithJSON(w, 200, response{Token: jwt})
+}
+
+func (cfg *apiConfig) HandlerRevoke(w http.ResponseWriter, req *http.Request) {
+
+	// Checks database for refresh token. If it has expired, revoke access by updating "revoked_at" to the current timestamp.
+	// Respond with 204 upon success
+
+	// Get refresh token from header
+	bearerToken, err := auth.GetBearerToken(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+
+	err = cfg.db.RevokeAccessFromRefreshToken(req.Context(), bearerToken)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	w.WriteHeader(204)
+}

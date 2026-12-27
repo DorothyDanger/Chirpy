@@ -13,6 +13,7 @@ import (
 
 func main() {
 	godotenv.Load()
+	secret := os.Getenv("SECRET")
 	dbURL := os.Getenv("DB_URL")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
@@ -21,7 +22,8 @@ func main() {
 	dbQueries := database.New(db)
 	var apiCfg apiConfig
 	apiCfg = apiConfig{
-		db: dbQueries,
+		db:          dbQueries,
+		secretToken: secret,
 	}
 
 	serveMux := http.NewServeMux()

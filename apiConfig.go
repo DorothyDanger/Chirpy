@@ -32,6 +32,7 @@ type Chirp struct {
 type apiConfig struct {
 	fileserverHits atomic.Int32
 	db             *database.Queries
+	secretToken    string
 }
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
@@ -143,9 +144,20 @@ func (cfg *apiConfig) HandlerCreateChirp(w http.ResponseWriter, req *http.Reques
 		ID   uuid.UUID `json:"user_id"`
 	}
 
+	bearerToken, err := auth.GetBearerToken(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	userID, err := auth.ValidateJWT(bearerToken, cfg.secretToken)
+	if err != nil {
+		RespondWithError(w, 401, fmt.Sprintf("Unauthorized"))
+		return
+	}
+
 	decoder := json.NewDecoder(req.Body)
 	params := parameters{}
-	err := decoder.Decode(&params)
+	err = decoder.Decode(&params)
 	if err != nil {
 		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
 		return
@@ -167,7 +179,7 @@ func (cfg *apiConfig) HandlerCreateChirp(w http.ResponseWriter, req *http.Reques
 
 	// Validated so create Chirp to add to database
 	chirpParams := database.CreateChirpParams{
-		UserID: params.ID,
+		UserID: userID,
 		Body:   resp.CleanedBody,
 	}
 
@@ -239,12 +251,14 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		Accepts json body in the form
 		{
 			"password": "xasxa",
-			"email": "dasdasda"
+			"email": "dasdasda",
+			"expires_in_seconds: num"
 		}
 	*/
 	type parameters struct {
-		Password string `json:"password"`
-		Email    string `json:"email"`
+		Password         string `json:"password"`
+		Email            string `json:"email"`
+		ExpiresInSeconds int    `json:"expires_in_seconds"`
 	}
 
 	type userNoPassword struct {
@@ -252,6 +266,7 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		CreatedAt time.Time `json:"created_at"`
 		UpdatedAt time.Time `json:"updated_at"`
 		Email     string    `json:"email"`
+		Token     string    `json:"token"`
 	}
 
 	//Fetch user from email and compare passwords.
@@ -272,11 +287,23 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		RespondWithError(w, 500, fmt.Sprintf("User %s not found: %s", params.Email, err))
 		return
 	}
+	seconds := params.ExpiresInSeconds
+
+	if seconds == 0 || seconds > 3600 {
+		seconds = 3600
+	}
+	// seconds to time.Duration
+	jwt, err := auth.MakeJWT(user.ID, cfg.secretToken, time.Duration(seconds)*time.Second)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Unable to make JWT: %s", err))
+	}
+
 	userData = userNoPassword{
 		ID:        user.ID,
 		CreatedAt: user.CreatedAt,
 		UpdatedAt: user.UpdatedAt,
 		Email:     user.Email,
+		Token:     jwt,
 	}
 
 	ok, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)

@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -129,5 +131,34 @@ func TestValidateJWT(t *testing.T) {
 				t.Errorf("ValidateJWT() gotUserID = %v, want %v", gotUserID, tt.wantUserID)
 			}
 		})
+	}
+}
+
+func TestGetBearerTokenTrue(t *testing.T) {
+	header := http.Header{}
+	header.Add("Authorization", "Bearer TOKEN")
+
+	testingToken, err := GetBearerToken(header)
+
+	if err != nil {
+		t.Fatalf("Error encountered in test: %s", err)
+	}
+	if testingToken != "TOKEN" {
+		t.Logf("Expected: %s\n", "TOKEN")
+		t.Logf("Given: %s\n", testingToken)
+		t.Fatalf("Did not get Bearer token.")
+	}
+}
+
+func TestGetBearerTokenFalse(t *testing.T) {
+	header := http.Header{}
+	header.Add("Authorization", "Bearer TOKEN")
+
+	_, err := GetBearerToken(header)
+
+	if err != fmt.Errorf("error getting authorization token") {
+		t.Logf("Expected: %s\n", fmt.Errorf("error getting authorization token"))
+		t.Logf("Given: %s\n", err)
+		t.Fatalf("Did not get Bearer token.")
 	}
 }

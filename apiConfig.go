@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -252,7 +253,6 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		{
 			"password": "xasxa",
 			"email": "dasdasda",
-			"expires_in_seconds: num"
 		}
 	*/
 	type parameters struct {
@@ -262,11 +262,12 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 	}
 
 	type userNoPassword struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Email     string    `json:"email"`
-		Token     string    `json:"token"`
+		ID           uuid.UUID `json:"id"`
+		CreatedAt    time.Time `json:"created_at"`
+		UpdatedAt    time.Time `json:"updated_at"`
+		Email        string    `json:"email"`
+		Token        string    `json:"token"`
+		RefreshToken string    `json:"refresh_token"`
 	}
 
 	//Fetch user from email and compare passwords.
@@ -287,23 +288,33 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		RespondWithError(w, 500, fmt.Sprintf("User %s not found: %s", params.Email, err))
 		return
 	}
-	seconds := params.ExpiresInSeconds
 
-	if seconds == 0 || seconds > 3600 {
-		seconds = 3600
-	}
-	// seconds to time.Duration
-	jwt, err := auth.MakeJWT(user.ID, cfg.secretToken, time.Duration(seconds)*time.Second)
+	jwt, err := auth.MakeJWT(user.ID, cfg.secretToken, time.Duration(3600)*time.Second)
 	if err != nil {
 		RespondWithError(w, 500, fmt.Sprintf("Unable to make JWT: %s", err))
 	}
+	refresh := auth.MakeRefreshToken()
 
+	var tokenParams database.CreateTokenParams
+	tokenParams = database.CreateTokenParams{
+		Token:     refresh,
+		UserID:    user.ID,
+		ExpiresAt: time.Now().Add(time.Duration(1440) * time.Hour),
+		RevokedAt: sql.NullTime{},
+	}
+
+	_, err = cfg.db.CreateToken(req.Context(), tokenParams)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Unable to create refresh token: %s", err))
+		return
+	}
 	userData = userNoPassword{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
-		Token:     jwt,
+		ID:           user.ID,
+		CreatedAt:    user.CreatedAt,
+		UpdatedAt:    user.UpdatedAt,
+		Email:        user.Email,
+		Token:        jwt,
+		RefreshToken: refresh,
 	}
 
 	ok, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)

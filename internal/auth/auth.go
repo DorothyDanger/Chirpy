@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
@@ -70,4 +72,11 @@ func GetBearerToken(headers http.Header) (string, error) {
 	authHeader = strings.TrimSpace(authHeader)
 
 	return authHeader, nil
+}
+
+func MakeRefreshToken() string {
+	key := make([]byte, 32)
+	rand.Read(key)
+	token := hex.EncodeToString(key)
+	return token
 }

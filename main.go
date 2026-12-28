@@ -14,6 +14,7 @@ import (
 func main() {
 	godotenv.Load()
 	secret := os.Getenv("SECRET")
+	polkaAPI := os.Getenv("POLKAKEY")
 	dbURL := os.Getenv("DB_URL")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
@@ -24,6 +25,7 @@ func main() {
 	apiCfg = apiConfig{
 		db:          dbQueries,
 		secretToken: secret,
+		polkaAPI:    polkaAPI,
 	}
 
 	serveMux := http.NewServeMux()

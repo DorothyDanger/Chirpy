@@ -80,3 +80,14 @@ func MakeRefreshToken() string {
 	token := hex.EncodeToString(key)
 	return token
 }
+
+func GetAPIKey(headers http.Header) (string, error) {
+	apiKey := headers.Get("Authorization")
+	if apiKey == "" {
+		return "", fmt.Errorf("error getting authorization token")
+	}
+	apiKey = strings.ReplaceAll(apiKey, "ApiKey", "")
+	apiKey = strings.TrimSpace(apiKey)
+
+	return apiKey, nil
+}

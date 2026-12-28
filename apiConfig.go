@@ -35,6 +35,7 @@ type apiConfig struct {
 	fileserverHits atomic.Int32
 	db             *database.Queries
 	secretToken    string
+	polkaAPI       string
 }
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
@@ -507,9 +508,18 @@ func (cfg *apiConfig) HandlerPolkaWebHook(w http.ResponseWriter, req *http.Reque
 		} `json:"data"`
 	}
 
+	apiKey, err := auth.GetAPIKey(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, fmt.Sprintf("Error fetching API key: %s", err))
+		return
+	}
+	if apiKey != cfg.polkaAPI {
+		RespondWithError(w, 401, fmt.Sprintf("Invalid API key: %s", err))
+		return
+	}
 	decoder := json.NewDecoder(req.Body)
 	params := parameters{}
-	err := decoder.Decode(&params)
+	err = decoder.Decode(&params)
 	if err != nil {
 		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
 		return

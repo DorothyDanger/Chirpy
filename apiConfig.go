@@ -387,3 +387,68 @@ func (cfg *apiConfig) HandlerRevoke(w http.ResponseWriter, req *http.Request) {
 	}
 	w.WriteHeader(204)
 }
+
+func (cfg *apiConfig) HandlerUpdateUserEmailAndPassword(w http.ResponseWriter, req *http.Request) {
+	// Verify user using JWT -> update email and password from request body
+	// Hash password then update password
+	// Respond with 200 and the newly updated User resource
+	// if access token is missing or malfromed, 401
+
+	type parameters struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	// handle JWT validation
+	bearerToken, err := auth.GetBearerToken(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	userID, err := auth.ValidateJWT(bearerToken, cfg.secretToken)
+	if err != nil {
+		RespondWithError(w, 401, fmt.Sprintf("Unauthorized"))
+		return
+	}
+	// handle getting params
+	decoder := json.NewDecoder(req.Body)
+	params := parameters{}
+	err = decoder.Decode(&params)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
+		return
+	}
+
+	hashedPassword, err := auth.HashPassword(params.Password)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error hashing password: %s", err))
+		return
+	}
+
+	// Update in database
+	err = cfg.db.UpdateUserEmailAndPassword(req.Context(), database.UpdateUserEmailAndPasswordParams{Email: params.Email, HashedPassword: hashedPassword, ID: userID})
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error updating user: %s", err))
+		return
+	}
+
+	// Respond with new User data without password
+	user, err := cfg.db.FetchUserByEmail(req.Context(), params.Email)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error fetching user data: %s", err))
+		return
+	}
+	type userNoPassword struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Email     string    `json:"email"`
+	}
+
+	userData := userNoPassword{
+		ID:        user.ID,
+		CreatedAt: user.CreatedAt,
+		UpdatedAt: user.UpdatedAt,
+		Email:     user.Email,
+	}
+	RespondWithJSON(w, 200, userData)
+}

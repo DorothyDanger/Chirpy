@@ -41,6 +41,17 @@ func (q *Queries) CreateChirp(ctx context.Context, arg CreateChirpParams) (Chirp
 	return i, err
 }
 
+const deleteChirpFromID = `-- name: DeleteChirpFromID :exec
+DELETE
+FROM chirps
+WHERE id = $1
+`
+
+func (q *Queries) DeleteChirpFromID(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteChirpFromID, id)
+	return err
+}
+
 const getAllChirps = `-- name: GetAllChirps :many
 SELECT id, created_at, updated_at, body, user_id
 FROM chirps
@@ -93,4 +104,20 @@ func (q *Queries) GetChirp(ctx context.Context, id uuid.UUID) (Chirp, error) {
 		&i.UserID,
 	)
 	return i, err
+}
+
+const validateChirpAuthor = `-- name: ValidateChirpAuthor :one
+SELECT EXISTS(SELECT 1 FROM chirps WHERE id = $1 AND user_id = $2)
+`
+
+type ValidateChirpAuthorParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) ValidateChirpAuthor(ctx context.Context, arg ValidateChirpAuthorParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, validateChirpAuthor, arg.ID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

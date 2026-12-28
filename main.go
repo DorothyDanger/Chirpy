@@ -48,5 +48,6 @@ func main() {
 	serveMux.HandleFunc("POST /api/refresh", apiCfg.HandlerRefresh)
 	serveMux.HandleFunc("POST /api/revoke", apiCfg.HandlerRevoke)
 	serveMux.HandleFunc("PUT /api/users", apiCfg.HandlerUpdateUserEmailAndPassword)
+	serveMux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.HandlerDeleteChirp)
 	log.Fatal(serverStruct.ListenAndServe())
 }

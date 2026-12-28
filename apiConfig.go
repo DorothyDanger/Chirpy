@@ -452,3 +452,44 @@ func (cfg *apiConfig) HandlerUpdateUserEmailAndPassword(w http.ResponseWriter, r
 	}
 	RespondWithJSON(w, 200, userData)
 }
+
+func (cfg *apiConfig) HandlerDeleteChirp(w http.ResponseWriter, req *http.Request) {
+	// Authenticate user - 403 if not authenticated
+	// Confirm user is author of chirp - 403 if not author
+	// Delete chirp 203 if found 203 - 404 if not found
+
+	// handle JWT validation
+	bearerToken, err := auth.GetBearerToken(req.Header)
+	if err != nil {
+		RespondWithError(w, 401, err.Error())
+		return
+	}
+	userID, err := auth.ValidateJWT(bearerToken, cfg.secretToken)
+	if err != nil {
+		RespondWithError(w, 403, fmt.Sprintf("Unauthorized"))
+		return
+	}
+
+	chirpID, err := uuid.Parse(req.PathValue("chirpID"))
+	if err != nil {
+		RespondWithError(w, 403, fmt.Sprint("no chirpID: %s", err))
+		return
+	}
+
+	ok, err := cfg.db.ValidateChirpAuthor(req.Context(), database.ValidateChirpAuthorParams{ID: chirpID, UserID: userID})
+	if err != nil {
+		RespondWithError(w, 403, fmt.Sprintf("Error validating authorship: %s", err))
+		return
+	}
+	if !ok {
+		RespondWithError(w, 403, fmt.Sprintf("Error validating authorship: %s", err))
+		return
+	}
+
+	err = cfg.db.DeleteChirpFromID(req.Context(), chirpID)
+	if err != nil {
+		RespondWithError(w, 404, fmt.Sprintf("Chirp not found: %s", err))
+		return
+	}
+	w.WriteHeader(204)
+}

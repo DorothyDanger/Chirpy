@@ -18,3 +18,11 @@ ORDER BY created_at ASC;
 SELECT *
 FROM chirps
 WHERE id = $1;
+
+-- name: ValidateChirpAuthor :one
+SELECT EXISTS(SELECT 1 FROM chirps WHERE id = $1 AND user_id = $2);
+
+-- name: DeleteChirpFromID :exec
+DELETE
+FROM chirps
+WHERE id = $1;

@@ -20,6 +20,7 @@ type User struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 	Email          string    `json:"email"`
 	HashedPassword string    `json:"hashed_password"`
+	IsChirpyRed    bool      `json:"is_chirpy_red"`
 }
 
 type Chirp struct {
@@ -122,21 +123,21 @@ func (cfg *apiConfig) HandlerCreateUser(w http.ResponseWriter, req *http.Request
 		Email:          params.Email,
 		HashedPassword: hashedPassword,
 	}
-	var finalUser User
+
 	user, err := cfg.db.CreateUser(req.Context(), userParams)
 	if err != nil {
 		RespondWithError(w, 500, fmt.Sprintf("Error creating user: %s", err))
 		return
 	}
 
-	finalUser = User{
-		ID:             user.ID,
-		CreatedAt:      user.CreatedAt,
-		UpdatedAt:      user.UpdatedAt,
-		Email:          user.Email,
-		HashedPassword: hashedPassword,
-	}
-	RespondWithJSON(w, 201, finalUser)
+	RespondWithJSON(w, 201,
+		User{ID: user.ID,
+			CreatedAt:      user.CreatedAt,
+			UpdatedAt:      user.UpdatedAt,
+			Email:          user.Email,
+			HashedPassword: hashedPassword,
+			IsChirpyRed:    user.IsChirpyRed,
+		})
 }
 
 func (cfg *apiConfig) HandlerCreateChirp(w http.ResponseWriter, req *http.Request) {
@@ -268,6 +269,7 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		Email        string    `json:"email"`
 		Token        string    `json:"token"`
 		RefreshToken string    `json:"refresh_token"`
+		IsChirpyRed  bool      `json:"is_chirpy_red"`
 	}
 
 	//Fetch user from email and compare passwords.
@@ -315,6 +317,7 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, req *http.Request) {
 		Email:        user.Email,
 		Token:        jwt,
 		RefreshToken: refresh,
+		IsChirpyRed:  user.IsChirpyRed,
 	}
 
 	ok, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)
@@ -438,17 +441,19 @@ func (cfg *apiConfig) HandlerUpdateUserEmailAndPassword(w http.ResponseWriter, r
 		return
 	}
 	type userNoPassword struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Email     string    `json:"email"`
+		ID          uuid.UUID `json:"id"`
+		CreatedAt   time.Time `json:"created_at"`
+		UpdatedAt   time.Time `json:"updated_at"`
+		Email       string    `json:"email"`
+		IsChirpyRed bool      `json:"is_chirpy_red"`
 	}
 
 	userData := userNoPassword{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
+		ID:          user.ID,
+		CreatedAt:   user.CreatedAt,
+		UpdatedAt:   user.UpdatedAt,
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
 	}
 	RespondWithJSON(w, 200, userData)
 }
@@ -489,6 +494,34 @@ func (cfg *apiConfig) HandlerDeleteChirp(w http.ResponseWriter, req *http.Reques
 	err = cfg.db.DeleteChirpFromID(req.Context(), chirpID)
 	if err != nil {
 		RespondWithError(w, 404, fmt.Sprintf("Chirp not found: %s", err))
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (cfg *apiConfig) HandlerPolkaWebHook(w http.ResponseWriter, req *http.Request) {
+	type parameters struct {
+		Event string `json:"event`
+		Data  struct {
+			UserID uuid.UUID `json:"user_id"`
+		} `json:"data"`
+	}
+
+	decoder := json.NewDecoder(req.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		RespondWithError(w, 500, fmt.Sprintf("Error decoding parameters: %s", err))
+		return
+	}
+	if params.Event != "user.upgraded" {
+		w.WriteHeader(204)
+		return
+	}
+
+	err = cfg.db.UpdateUserRed(req.Context(), params.Data.UserID)
+	if err != nil {
+		RespondWithError(w, 404, fmt.Sprintf("Error finding user: %s", err))
 		return
 	}
 	w.WriteHeader(204)

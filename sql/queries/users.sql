@@ -23,3 +23,8 @@ SET email = $1,
 hashed_password = $2,
 updated_at = NOW()
 WHERE id = $3;
+
+-- name: UpdateUserRed :exec
+UPDATE users
+SET is_chirpy_red = 'TRUE'
+WHERE id = $1;

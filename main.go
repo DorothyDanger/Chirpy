@@ -49,5 +49,6 @@ func main() {
 	serveMux.HandleFunc("POST /api/revoke", apiCfg.HandlerRevoke)
 	serveMux.HandleFunc("PUT /api/users", apiCfg.HandlerUpdateUserEmailAndPassword)
 	serveMux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.HandlerDeleteChirp)
+	serveMux.HandleFunc("POST /api/polka/webhooks", apiCfg.HandlerPolkaWebHook)
 	log.Fatal(serverStruct.ListenAndServe())
 }

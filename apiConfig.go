@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -243,6 +244,12 @@ func (cfg *apiConfig) HandlerGetAllChirps(w http.ResponseWriter, req *http.Reque
 			UserID:    c.UserID,
 		}
 		finalChirps = append(finalChirps, chirp)
+	}
+
+	sort := req.URL.Query().Get("sort")
+
+	if sort == "desc" {
+		slices.Reverse(finalChirps)
 	}
 	RespondWithJSON(w, 200, finalChirps)
 }

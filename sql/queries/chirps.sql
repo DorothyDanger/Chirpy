@@ -26,3 +26,9 @@ SELECT EXISTS(SELECT 1 FROM chirps WHERE id = $1 AND user_id = $2);
 DELETE
 FROM chirps
 WHERE id = $1;
+
+-- name: GetChirpsByAuthor :many
+SELECT *
+FROM chirps
+WHERE user_id = $1
+ORDER BY created_at ASC;

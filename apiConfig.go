@@ -205,12 +205,32 @@ func (cfg *apiConfig) HandlerCreateChirp(w http.ResponseWriter, req *http.Reques
 }
 
 func (cfg *apiConfig) HandlerGetAllChirps(w http.ResponseWriter, req *http.Request) {
-	chirps, err := cfg.db.GetAllChirps(req.Context())
-	if err != nil {
-		RespondWithError(w, 500, fmt.Sprintf("Error getting chirps: %s", err))
-		return
-	}
 
+	var chirps []database.Chirp
+	var err error
+
+	authorIDString := req.URL.Query().Get("author_id")
+
+	if authorIDString != "" {
+		authorID, err := uuid.Parse(authorIDString)
+		if err != nil {
+			RespondWithError(w, 400, fmt.Sprintf("Invalid author_id: %s", err))
+			return
+		}
+
+		chirps, err = cfg.db.GetChirpsByAuthor(req.Context(), authorID)
+		if err != nil {
+			RespondWithError(w, 500, fmt.Sprintf("Error getting chirps: %s", err))
+			return
+		}
+	} else {
+
+		chirps, err = cfg.db.GetAllChirps(req.Context())
+		if err != nil {
+			RespondWithError(w, 500, fmt.Sprintf("Error getting chirps: %s", err))
+			return
+		}
+	}
 	var finalChirps []Chirp
 	var chirp Chirp
 
